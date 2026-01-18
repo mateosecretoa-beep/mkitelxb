@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>MKitelXB</title>
+<style>
+body{margin:0;overflow:hidden;font-family:sans-serif}
+
+/* ===== INICIO ===== */
+#startScreen{
+ position:fixed; inset:0;
+ background:linear-gradient(#6ec6ff,#4caf50);
+ display:flex; flex-direction:column;
+ align-items:center; justify-content:center;
+ z-index:999; color:white;
+ text-shadow:2px 2px 5px black;
+}
+button,input{
+ padding:10px;font-size:18px;
+ margin:6px;border-radius:8px;border:none;
+}
+#playBtn{display:none}
+
+/* ===== PANELES ===== */
+.panel{
+ position:fixed; inset:0;
+ background:rgba(0,0,0,0.85);
+ color:white; z-index:1000;
+ display:none;
+ flex-direction:column;
+ align-items:center; justify-content:center;
+}
+.mod{
+ background:#222;padding:10px;
+ border-radius:10px;margin:6px;
+ width:220px;text-align:left;
+}
+
+/* ===== MOCHILA ===== */
+#bagBtn{
+ position:fixed;top:10px;right:10px;
+ z-index:200;font-size:22px;
+}
+#inventoryUI{
+ position:fixed;top:50px;right:10px;
+ background:#222;color:white;
+ padding:10px;border-radius:10px;
+ display:none;z-index:200;
+}
+</style>
+</head>
+<body>
+
+<!-- ===== INICIO ===== -->
+<div id="startScreen">
+ <h1 style="font-size:48px">MKitelXB</h1>
+ <input placeholder="Tu nombre">
+ <div>
+  <button id="pcBtn">💻 Compu</button>
+  <button id="mobileBtn">📱 Cel</button>
+ </div>
+ <button id="playBtn">▶️ Jugar</button>
+ <button id="modsBtn">🧩 Mods</button>
+ <button id="codesBtn">🔑 Códigos</button>
+</div>
+
+<!-- ===== MODS ===== -->
+<div id="modsPanel" class="panel">
+ <h2>🧩 MODS</h2>
+ <div class="mod"><input type="checkbox" id="modMountains"> ⛰️ Montañas grandes</div>
+ <div class="mod"><input type="checkbox" id="modTrees"> 🌳 Más árboles</div>
+ <div class="mod"><input type="checkbox" id="modNight"> 🌙 Noche oscura</div>
+ <button onclick="closeMods()">⬅️ Volver</button>
+</div>
+
+<!-- ===== CÓDIGOS ===== -->
+<div id="codesPanel" class="panel">
+ <h2>🔑 Códigos</h2>
+ <input id="codeInput" placeholder="Escribe el código">
+ <button onclick="checkCode()">Confirmar</button>
+ <button onclick="closeCodes()">⬅️ Volver</button>
+</div>
+
+<!-- ===== MOCHILA ===== -->
+<button id="bagBtn">🎒</button>
+<div id="inventoryUI">
+ <b>Mochila</b><br>
+ 🌱 Césped: <span id="g">0</span><br>
+ 🟫 Tierra: <span id="d">0</span><br>
+ 🪨 Roca: <span id="r">0</span><br>
+ 📦 Total: <span id="t">0</span>/30
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152/build/three.min.js"></script>
+<script>
+/* ===== VARIABLES ===== */
+let scene,camera,renderer;
+let yaw=0,velY=0;
+const keys={},speed=0.15,gravity=0.02;
+const blocks=[];
+const inv={grass:0,dirt:0,rock:0,max:30};
+
+let MOD_BIG_MOUNTAINS=false;
+let MOD_MORE_TREES=false;
+let MOD_DARK_NIGHT=false;
+
+let DEV_MODE=false;
+
+/* ===== UI INICIO ===== */
+pcBtn.onclick=()=>playBtn.style.display="block";
+mobileBtn.onclick=()=>playBtn.style.display="block";
+playBtn.onclick=()=>startScreen.style.display="none";
+
+/* ===== MODS ===== */
+modsBtn.onclick=()=>modsPanel.style.display="flex";
+function closeMods(){
+ MOD_BIG_MOUNTAINS=modMountains.checked;
+ MOD_MORE_TREES=modTrees.checked;
+ MOD_DARK_NIGHT=modNight.checked;
+ modsPanel.style.display="none";
+}
+
+/* ===== CÓDIGOS ===== */
+codesBtn.onclick=()=>codesPanel.style.display="flex";
+function closeCodes(){codesPanel.style.display="none";}
+function checkCode(){
+ if(codeInput.value==="1225458"){
+  DEV_MODE=true;
+  MOD_BIG_MOUNTAINS=true;
+  MOD_MORE_TREES=true;
+  MOD_DARK_NIGHT=true;
+  alert("✅ Modo creador activado\nTodo gratis");
+  closeCodes();
+ }else alert("❌ Código incorrecto");
+}
+
+/* ===== MOCHILA ===== */
+bagBtn.onclick=()=>inventoryUI.style.display=
+ inventoryUI.style.display==="block"?"none":"block";
+function updateInv(){
+ g.textContent=inv.grass;
+ d.textContent=inv.dirt;
+ r.textContent=inv.rock;
+ t.textContent=inv.grass+inv.dirt+inv.rock;
+}
+updateInv();
+
+/* ===== CONTROLES ===== */
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+/* ===== ESCENA ===== */
+scene=new THREE.Scene();
+camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,2000);
+camera.position.set(0,10,10);
+renderer=new THREE.WebGLRenderer();
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x888888));
+const sun=new THREE.DirectionalLight(0xffffff,1);
+sun.position.set(100,200,100);
+scene.add(sun);
+
+/* ===== TERRENO ===== */
+const chunkSize=16,chunks={};
+function height(x,z){
+ let h=4+Math.sin(x*0.15)*3+Math.cos(z*0.15)*3;
+ if(MOD_BIG_MOUNTAINS) h*=1.8;
+ return Math.floor(h);
+}
+function ground(x,z){return height(x,z)+2;}
+function block(x,y,z,type,color){
+ const b=new THREE.Mesh(
+  new THREE.BoxGeometry(1,1,1),
+  new THREE.MeshLambertMaterial({color})
+ );
+ b.position.set(x,y,z);
+ b.userData.type=type;
+ scene.add(b);blocks.push(b);
+}
+function genChunk(cx,cz){
+ const k=cx+","+cz;if(chunks[k])return;chunks[k]=true;
+ for(let x=0;x<chunkSize;x++)
+ for(let z=0;z<chunkSize;z++){
+  const wx=cx*chunkSize+x,wz=cz*chunkSize+z;
+  const h=height(wx,wz);
+  for(let y=0;y<=h;y++){
+   if(y===h) block(wx,y,wz,"grass",0x2ecc40);
+   else if(y>=h-2) block(wx,y,wz,"dirt",0x8b5a2b);
+   else block(wx,y,wz,"rock",0x777777);
+  }
+ }
+}
+
+/* ===== ROMPER BLOQUES ===== */
+addEventListener("mousedown",e=>{
+ if(e.button!==2)return;
+ const ray=new THREE.Raycaster();
+ ray.setFromCamera(new THREE.Vector2(0,0),camera);
+ const hit=ray.intersectObjects(blocks);
+ if(!hit.length)return;
+ const b=hit[0].object;
+ if(inv.grass+inv.dirt+inv.rock>=inv.max)return;
+ if(b.userData.type==="grass")inv.grass++;
+ if(b.userData.type==="dirt")inv.dirt++;
+ if(b.userData.type==="rock")inv.rock++;
+ scene.remove(b);
+ blocks.splice(blocks.indexOf(b),1);
+ updateInv();
+});
+addEventListener("contextmenu",e=>e.preventDefault());
+
+/* ===== LOOP ===== */
+let time=0;
+function animate(){
+ requestAnimationFrame(animate);
+ time+=0.001;
+ sun.intensity=MOD_DARK_NIGHT?Math.max(0.2,Math.sin(time)):1;
+
+ const cx=Math.floor(camera.position.x/chunkSize);
+ const cz=Math.floor(camera.position.z/chunkSize);
+ for(let dx=-1;dx<=1;dx++)
+ for(let dz=-1;dz<=1;dz++) genChunk(cx+dx,cz+dz);
+
+ if(keys.arrowleft) yaw+=0.04;
+ if(keys.arrowright) yaw-=0.04;
+ const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+ if(keys.arrowup) camera.position.addScaledVector(f,-speed);
+ if(keys.arrowdown) camera.position.addScaledVector(f,speed);
+
+ if(keys[" "]) velY=0.35;
+ velY-=gravity;
+ camera.position.y+=velY;
+ const fy=ground(camera.position.x,camera.position.z);
+ if(camera.position.y<fy){camera.position.y=fy;velY=0;}
+
+ camera.rotation.y=yaw;
+ renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
